@@ -27,6 +27,7 @@ local Library = {
     Gradient = { Accent = false, Angle = 45, Shimmer = false, Window = false },
     Started = os.clock(), DragCards = true,
 }
+Library._SourceURL = nil
 GENV._ZeroLibrary = Library
 
 local function Connect(signal, fn)
@@ -775,7 +776,7 @@ function Library:CreateWindow(Config)
 
     function W:SetExecutions(count)
         self.Executions = count
-        self.VersionLabel.Text = (Config.Version or "") .. (count and ("  ·  " .. count .. " runs") or "")
+        self.VersionLabel.Text = (Config.Version or "") .. (count and ("  Â·  " .. count .. " runs") or "")
     end
 
     function W:Unload()
@@ -1228,7 +1229,7 @@ function Tab:Select()
         self.Parent.Text.FontFace = FONT.SemiBold
     end
     local a = Library.Theme.Accent
-    W.Crumb.Text = string.format('<font color="rgb(%d,%d,%d)">%s</font>  ›  %s', a.R * 255, a.G * 255, a.B * 255, self.Parent and self.Parent.Name or self.Category.Name, self.Name)
+    W.Crumb.Text = string.format('<font color="rgb(%d,%d,%d)">%s</font>  â€º  %s', a.R * 255, a.G * 255, a.B * 255, self.Parent and self.Parent.Name or self.Category.Name, self.Name)
 
 end
 
@@ -2154,7 +2155,7 @@ function Library:CreateSettingsTab(W)
     end })
     th:AddSectionLabel("gradient")
     th:AddToggle("_ZeroAccentGradient", { Text = "Accent gradient", Default = false, Callback = function(v) Library.Gradient.Accent = v end })
-    th:AddSlider("_ZeroGradientAngle", { Text = "Gradient angle", Min = 0, Max = 360, Default = 45, Suffix = "°", Callback = function(v)
+    th:AddSlider("_ZeroGradientAngle", { Text = "Gradient angle", Min = 0, Max = 360, Default = 45, Suffix = "Â°", Callback = function(v)
         Library.Gradient.Angle = v
         if W.WindowGradient then W.WindowGradient.Rotation = v end
     end })
