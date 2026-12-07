@@ -1,4 +1,4 @@
--- [GUIDE] ZeroUI.luau - shared UI library for all Aero scripts
+-- [GUIDE] AeroUI.luau - shared UI library for all Aero scripts
 
 -- [GUIDE] MAP (quick jumps - line numbers approximate; re-run map script after big edits):
 -- [GUIDE] MAP: State/Config defaults = (search for this keyword; may be named differently)
@@ -2081,7 +2081,7 @@ function Library:CreateWindow(Config)
 
 	function W:SetExecutions(count)
 		self.Executions = count
-		self.VersionLabel.Text = (Config.Version or "") .. (count and ("  Â·  " .. count .. " runs") or "")
+		self.VersionLabel.Text = (Config.Version or "") .. (count and ("  -  " .. count .. " runs") or "")
 	end
 
 	function W:Unload()
@@ -2971,7 +2971,7 @@ function Tab:Select()
 	end
 	local a = Library.Theme.Accent
 	W.Crumb.Text = string.format(
-		'<font color="rgb(%d,%d,%d)">%s</font>  â€º  %s',
+		'<font color="rgb(%d,%d,%d)">%s</font>  >  %s',
 		a.R * 255,
 		a.G * 255,
 		a.B * 255,
@@ -5009,7 +5009,7 @@ function Library:CreateSettingsTab(W)
 		Min = 0,
 		Max = 360,
 		Default = 45,
-		Suffix = "Â°",
+		Suffix = "deg",
 		Callback = function(v)
 			Library.Gradient.Angle = v
 			if W.WindowGradient then
