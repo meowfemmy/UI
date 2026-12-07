@@ -1,4 +1,4 @@
--- [GUIDE] ZeroUI.luau - shared UI library for all ZeroHub scripts
+-- [GUIDE] ZeroUI.luau - shared UI library for all Aero scripts
 
 -- [GUIDE] MAP (quick jumps - line numbers approximate; re-run map script after big edits):
 -- [GUIDE] MAP: State/Config defaults = (search for this keyword; may be named differently)
@@ -36,11 +36,11 @@ local Library = {
 	Registry = {},
 	SearchIndex = {},
 	Buttons = {},
-	Folder = "ZeroHub",
+	Folder = "Aero",
 	Unloaded = false,
 	OpenPopup = nil,
 	CollapseDefault = false,
-	CollapseFile = "ZeroHub/sections.json",
+	CollapseFile = "Aero/sections.json",
 	Theme = {},
 	ThemeName = "Mono",
 	ToggleKey = Enum.KeyCode.RightShift,
@@ -1319,7 +1319,7 @@ local THEMES = {
 		{ 255, 86, 86 },
 	},
 	{
-		"Zero Hub",
+		"Aero",
 		{ 14, 11, 10 },
 		{ 21, 17, 16 },
 		{ 31, 25, 23 },
@@ -1615,7 +1615,7 @@ local function LoadingScreen(title, version, parent)
 	Label({
 		Position = UDim2.fromOffset(16, 17),
 		Size = UDim2.new(1, -78, 0, 18),
-		Text = title or "Zero Hub",
+		Text = title or "Aero",
 		FontFace = FONT.Bold,
 		TextSize = 16,
 		Theme = { TextColor3 = "TextBright" },
@@ -1793,7 +1793,7 @@ function Library:CreateWindow(Config)
 	W.TitleLabel = Label({
 		Position = UDim2.fromOffset(14, 15),
 		Size = UDim2.new(1, -24, 0, 18),
-		Text = Config.Title or "Zero Hub",
+		Text = Config.Title or "Aero",
 		FontFace = FONT.Bold,
 		TextSize = 17,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -2182,7 +2182,7 @@ function Library:SetWatermark(on, title, gameName)
 				Parent = bar,
 			})
 		end
-		bit("title", title or "Zero Hub", true)
+		bit("title", title or "Aero", true)
 		bit("game", gameName or "")
 		bit("fps", "0 fps")
 		bit("ping", "0 ms")
@@ -2577,7 +2577,7 @@ function Library:SetPattern(kind, strength)
 	end
 end
 
-Library.UserThemeFile = "ZeroHub/themes.json"
+Library.UserThemeFile = "Aero/themes.json"
 local function readThemes()
 	local raw = SafeFile(readfile, Library.UserThemeFile)
 	local ok, t = pcall(function()
@@ -3025,7 +3025,7 @@ local function GroupIcon(name)
 	return GROUP_ICONS[(name or ""):lower()] or "layout-dashboard"
 end
 
-Library.LayoutFile = "ZeroHub/layout.json"
+Library.LayoutFile = "Aero/layout.json"
 local function ReadLayout()
 	local data = SafeFile(readfile, Library.LayoutFile)
 	if not data then
@@ -4605,7 +4605,7 @@ end
 
 function Library:Notify(Options)
 	if type(Options) == "string" then
-		Options = { Title = "Zero Hub", Description = Options }
+		Options = { Title = "Aero", Description = Options }
 	end
 	if not self.NotifyGui then
 		self.NotifyGui = Create("ScreenGui", {
@@ -4660,7 +4660,7 @@ function Library:Notify(Options)
 	List(pad, 2)
 	Label({
 		Size = UDim2.new(1, 0, 0, 16),
-		Text = Options.Title or "Zero Hub",
+		Text = Options.Title or "Aero",
 		FontFace = FONT.SemiBold,
 		TextSize = 13,
 		Theme = { TextColor3 = "TextBright" },
@@ -5453,7 +5453,7 @@ function Window:AddHomeTab(Options)
 	Options = Options or {}
 	local cat = self.Categories[1] or self:AddCategory("Main")
 	local tab = cat:AddTab(Options.Name or "Home", "house")
-	local discord = Options.Discord or "discord.gg/getzerohub"
+	local discord = Options.Discord or "discord.gg/JsvkjpZYnw"
 
 	local quick = tab:AddGroupbox("Quick actions", "zap")
 	quick:AddButtonRow({
@@ -5646,4 +5646,3 @@ function Library:CreateWindow(Config)
 end
 
 return Library
-
