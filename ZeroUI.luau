@@ -1702,6 +1702,18 @@ function Library:CreateWindow(Config)
 		self.Buttons = {}
 	end
 	GENV._ZeroLibrary = self
+	-- Resolve config folder (support ConfigFolder/Folder; keep scripts & UI in sync)
+	local resolvedFolder = Config.Folder or Config.ConfigFolder or self.Folder or "Aero"
+	Config.Folder = resolvedFolder
+	self.Folder = resolvedFolder
+	pcall(function()
+		if makefolder and not isfolder(resolvedFolder) then
+			makefolder(resolvedFolder)
+		end
+		if makefolder and not isfolder(resolvedFolder .. "/configs") then
+			makefolder(resolvedFolder .. "/configs")
+		end
+	end)
 	if not Config.GameName then
 		pcall(function()
 			Config.GameName = MarketplaceService:GetProductInfo(game.PlaceId).Name
@@ -4806,6 +4818,10 @@ function Library:CreateSettingsTab(W)
 		end,
 	})
 	Library.AutoloadName = SafeFile(readfile, folder .. "/autoload.txt")
+	if (not Library.AutoloadName or Library.AutoloadName == "") and folder ~= "Aero" then
+		local legacy = SafeFile(readfile, "Aero/autoload.txt")
+		if legacy and legacy ~= "" then Library.AutoloadName = legacy end
+	end
 	statusLbl = cfg:AddLabel(
 		"loaded: " .. (Library.LoadedConfig or "none") .. "   |   autoload: " .. (Library.AutoloadName or "none")
 	)
@@ -5204,28 +5220,81 @@ end
 function Library:LoadConfig(path)
 	local raw = SafeFile(readfile, path)
 	if not raw then
-		return
+		return false
 	end
 	local ok, data = pcall(HttpService.JSONDecode, HttpService, raw)
-	if not ok then
-		return
+	if not ok or type(data) ~= "table" then
+		return false
 	end
-	for flag, v in data do
+	local applied = 0
+	for flag, v in pairs(data) do
 		local opt = self.Options[flag]
 		if opt and opt.SetValue then
-			pcall(opt.SetValue, opt, DeserializeValue(v))
+			local s = pcall(opt.SetValue, opt, DeserializeValue(v))
+			if s then applied = applied + 1 end
 		end
 	end
+	self.LoadedConfig = tostring(path):match("([^/\\]+)%.json$") or self.LoadedConfig
+	return applied > 0 or next(data) == nil
 end
 
 function Library:TryAutoload(folder)
-	folder = folder or self.Folder
-	local name = SafeFile(readfile, folder .. "/autoload.txt")
-	if name then
-		task.delay(1.5, function()
-			self:LoadConfig(folder .. "/configs/" .. name .. ".json")
+	folder = folder or self.Folder or (self.Window and self.Window.Config and (self.Window.Config.Folder or self.Window.Config.ConfigFolder)) or "Aero"
+	self.Folder = folder
+	local function ensureDir(dir)
+		pcall(function()
+			if makefolder and not isfolder(dir) then makefolder(dir) end
+			if makefolder and not isfolder(dir .. "/configs") then makefolder(dir .. "/configs") end
 		end)
 	end
+	ensureDir(folder)
+
+	local name = SafeFile(readfile, folder .. "/autoload.txt")
+	local loadFolder = folder
+	-- legacy fallback: older UI versions saved to default "Aero" while scripts passed a different folder
+	if (not name or name == "") and folder ~= "Aero" then
+		local legacy = SafeFile(readfile, "Aero/autoload.txt")
+		if legacy and legacy ~= "" then
+			name = legacy
+			loadFolder = "Aero"
+		end
+	end
+	if not name or name == "" then
+		return false
+	end
+
+	-- wait for options to exist (scripts register them after window creation)
+	local deadline = os.clock() + 8
+	while os.clock() < deadline do
+		local count = 0
+		for flag, opt in pairs(self.Options) do
+			if type(flag) == "string" and not flag:find("^_Zero") and opt and opt.SetValue then
+				count = count + 1
+				if count >= 5 then break end
+			end
+		end
+		if count >= 5 then break end
+		task.wait(0.25)
+	end
+
+	local path = loadFolder .. "/configs/" .. tostring(name) .. ".json"
+	local ok = self:LoadConfig(path)
+	-- fallback: try the other folder if mismatch
+	if not ok and loadFolder ~= folder then
+		ok = self:LoadConfig(folder .. "/configs/" .. tostring(name) .. ".json")
+		if ok then loadFolder = folder end
+	end
+	if ok then
+		self.AutoloadName = name
+		self.LoadedConfig = name
+		self.Folder = folder -- keep canonical folder
+		-- if loaded from legacy folder, migrate autoload marker to canonical folder
+		if loadFolder ~= folder then
+			pcall(writefile, folder .. "/autoload.txt", tostring(name))
+		end
+		self:Notify({ Title = "Configs", Description = "Autoloaded " .. tostring(name), Time = 3 })
+	end
+	return ok
 end
 
 function Groupbox:AddTable(TitleText, Options)
