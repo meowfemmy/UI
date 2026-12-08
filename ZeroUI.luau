@@ -1790,19 +1790,29 @@ function Library:CreateWindow(Config)
 		Parent = W.Sidebar,
 	})
 
+	W.IconImage = Create("ImageLabel", {
+		Position = UDim2.fromOffset(14, 12),
+		Size = UDim2.fromOffset(42, 42),
+		BackgroundTransparency = 1,
+		ScaleType = Enum.ScaleType.Fit,
+		Image = (Config.Icon and tostring(Config.Icon) ~= "" and ((tostring(Config.Icon):match("^%d+$") and ("rbxassetid://" .. Config.Icon)) or tostring(Config.Icon))) or "rbxassetid://96516130345321",
+		Parent = W.Sidebar,
+	})
+	Corner(W.IconImage, 8)
+
 	W.TitleLabel = Label({
-		Position = UDim2.fromOffset(14, 15),
-		Size = UDim2.new(1, -24, 0, 18),
+		Position = UDim2.fromOffset(14, 60),
+		Size = UDim2.new(1, -24, 0, 20),
 		Text = Config.Title or "Aero",
 		FontFace = FONT.Bold,
-		TextSize = 17,
+		TextSize = 18,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Theme = { TextColor3 = "TextBright" },
 		Parent = W.Sidebar,
 	})
 	W.VersionLabel = Label({
-		Position = UDim2.fromOffset(14, 33),
-		Size = UDim2.new(1, -70, 0, 14),
+		Position = UDim2.fromOffset(14, 80),
+		Size = UDim2.new(1, -24, 0, 14),
 		Text = Config.Version or "",
 		FontFace = FONT.Regular,
 		TextSize = 12,
@@ -1811,8 +1821,8 @@ function Library:CreateWindow(Config)
 	})
 
 	W.Nav = Create("ScrollingFrame", {
-		Position = UDim2.fromOffset(0, 62),
-		Size = UDim2.new(1, 0, 1, -62 - 58),
+		Position = UDim2.fromOffset(0, 102),
+		Size = UDim2.new(1, 0, 1, -102 - 58),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 0,
@@ -2461,26 +2471,30 @@ function Library:SetIcon(url)
 	if not W then
 		return
 	end
-	if not url or url == "" then
-		if W.IconImage then
-			W.IconImage:Destroy()
-			W.IconImage = nil
-		end
-		W.TitleLabel.Position, W.VersionLabel.Position = UDim2.fromOffset(14, 15), UDim2.fromOffset(14, 33)
-		return
+	local function resolve(u)
+		u = tostring(u or "")
+		if u == "" then return nil end
+		if u:match("^%d+$") then return "rbxassetid://" .. u end
+		return u
+	end
+	local resolved = resolve(url)
+	if not resolved then
+		-- keep default Aero icon/layout when cleared
+		resolved = (W.Config and resolve(W.Config.Icon)) or "rbxassetid://96516130345321"
 	end
 	if not W.IconImage then
 		W.IconImage = Create("ImageLabel", {
-			Position = UDim2.fromOffset(14, 14),
-			Size = UDim2.fromOffset(34, 34),
+			Position = UDim2.fromOffset(14, 12),
+			Size = UDim2.fromOffset(42, 42),
 			BackgroundTransparency = 1,
-			ScaleType = Enum.ScaleType.Crop,
+			ScaleType = Enum.ScaleType.Fit,
 			Parent = W.Sidebar,
 		})
 		Corner(W.IconImage, 8)
 	end
-	W.IconImage.Image = url:match("^%d+$") and ("rbxassetid://" .. url) or url
-	W.TitleLabel.Position, W.VersionLabel.Position = UDim2.fromOffset(56, 15), UDim2.fromOffset(56, 33)
+	W.IconImage.Image = resolved
+	-- fixed layout: icon above, title below
+	W.TitleLabel.Position, W.VersionLabel.Position = UDim2.fromOffset(14, 60), UDim2.fromOffset(14, 80)
 end
 
 Library.PatternCfg = { Kind = "None", Strength = 12 }
