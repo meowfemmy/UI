@@ -1819,8 +1819,9 @@ function Library:CreateWindow(Config)
 	local defaultLogo = Icon("aero-logo")
 	local configuredIcon = (Config.Icon and tostring(Config.Icon) ~= "") and Icon(Config.Icon) or ""
 	W.IconImage = Create("ImageLabel", {
-		Position = UDim2.fromOffset(14, 12),
-		Size = UDim2.fromOffset(42, 42),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 10),
+		Size = UDim2.fromOffset(44, 44),
 		BackgroundTransparency = 1,
 		ScaleType = Enum.ScaleType.Fit,
 		Image = (configuredIcon ~= "" and configuredIcon) or defaultLogo,
@@ -1829,28 +1830,30 @@ function Library:CreateWindow(Config)
 	Corner(W.IconImage, 8)
 
 	W.TitleLabel = Label({
-		Position = UDim2.fromOffset(14, 60),
-		Size = UDim2.new(1, -24, 0, 20),
+		Position = UDim2.fromOffset(0, 58),
+		Size = UDim2.new(1, 0, 0, 20),
 		Text = Config.Title or "Aero",
 		FontFace = FONT.Bold,
 		TextSize = 18,
+		TextXAlignment = Enum.TextXAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Theme = { TextColor3 = "TextBright" },
 		Parent = W.Sidebar,
 	})
 	W.VersionLabel = Label({
-		Position = UDim2.fromOffset(14, 80),
-		Size = UDim2.new(1, -24, 0, 14),
+		Position = UDim2.fromOffset(0, 78),
+		Size = UDim2.new(1, 0, 0, 14),
 		Text = Config.Version or "",
 		FontFace = FONT.Regular,
 		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Center,
 		Theme = { TextColor3 = "SubText" },
 		Parent = W.Sidebar,
 	})
 
 	W.Nav = Create("ScrollingFrame", {
-		Position = UDim2.fromOffset(0, 102),
-		Size = UDim2.new(1, 0, 1, -102 - 58),
+		Position = UDim2.fromOffset(0, 100),
+		Size = UDim2.new(1, 0, 1, -100 - 58),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 0,
@@ -2507,8 +2510,9 @@ function Library:SetIcon(url)
 	end
 	if not W.IconImage then
 		W.IconImage = Create("ImageLabel", {
-			Position = UDim2.fromOffset(14, 12),
-			Size = UDim2.fromOffset(42, 42),
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 10),
+			Size = UDim2.fromOffset(44, 44),
 			BackgroundTransparency = 1,
 			ScaleType = Enum.ScaleType.Fit,
 			Parent = W.Sidebar,
@@ -2516,8 +2520,15 @@ function Library:SetIcon(url)
 		Corner(W.IconImage, 8)
 	end
 	W.IconImage.Image = resolved
-	-- fixed layout: icon above, title below
-	W.TitleLabel.Position, W.VersionLabel.Position = UDim2.fromOffset(14, 60), UDim2.fromOffset(14, 80)
+	-- fixed layout: icon above, title below (centered)
+	W.IconImage.AnchorPoint = Vector2.new(0.5, 0)
+	W.IconImage.Position = UDim2.new(0.5, 0, 0, 10)
+	W.TitleLabel.Position = UDim2.fromOffset(0, 58)
+	W.TitleLabel.Size = UDim2.new(1, 0, 0, 20)
+	W.TitleLabel.TextXAlignment = Enum.TextXAlignment.Center
+	W.VersionLabel.Position = UDim2.fromOffset(0, 78)
+	W.VersionLabel.Size = UDim2.new(1, 0, 0, 14)
+	W.VersionLabel.TextXAlignment = Enum.TextXAlignment.Center
 end
 
 Library.PatternCfg = { Kind = "None", Strength = 12 }
