@@ -1265,16 +1265,30 @@ local ICON_ALIAS = {
 	sliders = "sliders-horizontal",
 	["layout-dashboard"] = "layout-grid",
 	["alert-triangle"] = "triangle-alert",
+	aero = "aero-logo",
 }
 local function Icon(name)
 	if type(name) == "number" then
 		return "rbxassetid://" .. name
 	end
-	if type(name) == "string" and name:find("rbxassetid://") then
-		return name
+	if type(name) == "string" then
+		local s = name:gsub("^%s+", ""):gsub("%s+$", "")
+		if s == "" then return "" end
+		if s:find("rbxasset") or s:find("^https?://") then
+			return s
+		end
+		if s:match("^%d+$") then
+			return "rbxassetid://" .. s
+		end
+		name = s
+	else
+		name = ""
 	end
-	name = name or ""
 	local id = BF_ICONS[name] or BF_ICONS[ICON_ALIAS[name] or ""] or ICONS[name]
+	-- Custom Aero branding icon(s)
+	if not id and (name == "aero-logo" or name == "aero") then
+		id = 96516130345321
+	end
 	return id and ("rbxassetid://" .. id) or ""
 end
 
@@ -1802,12 +1816,14 @@ function Library:CreateWindow(Config)
 		Parent = W.Sidebar,
 	})
 
+	local defaultLogo = Icon("aero-logo")
+	local configuredIcon = (Config.Icon and tostring(Config.Icon) ~= "") and Icon(Config.Icon) or ""
 	W.IconImage = Create("ImageLabel", {
 		Position = UDim2.fromOffset(14, 12),
 		Size = UDim2.fromOffset(42, 42),
 		BackgroundTransparency = 1,
 		ScaleType = Enum.ScaleType.Fit,
-		Image = (Config.Icon and tostring(Config.Icon) ~= "" and ((tostring(Config.Icon):match("^%d+$") and ("rbxassetid://" .. Config.Icon)) or tostring(Config.Icon))) or "rbxassetid://96516130345321",
+		Image = (configuredIcon ~= "" and configuredIcon) or defaultLogo,
 		Parent = W.Sidebar,
 	})
 	Corner(W.IconImage, 8)
@@ -2483,16 +2499,11 @@ function Library:SetIcon(url)
 	if not W then
 		return
 	end
-	local function resolve(u)
-		u = tostring(u or "")
-		if u == "" then return nil end
-		if u:match("^%d+$") then return "rbxassetid://" .. u end
-		return u
-	end
-	local resolved = resolve(url)
-	if not resolved then
-		-- keep default Aero icon/layout when cleared
-		resolved = (W.Config and resolve(W.Config.Icon)) or "rbxassetid://96516130345321"
+	local resolved = Icon(url)
+	if resolved == "" then
+		-- keep default Aero icon/layout when cleared (same resolver tabs use)
+		local cfgIcon = (W.Config and Icon(W.Config.Icon)) or ""
+		resolved = (cfgIcon ~= "" and cfgIcon) or Icon("aero-logo")
 	end
 	if not W.IconImage then
 		W.IconImage = Create("ImageLabel", {
