@@ -5263,60 +5263,62 @@ end
 function Library:TryAutoload(folder)
 	folder = folder or self.Folder or (self.Window and self.Window.Config and (self.Window.Config.Folder or self.Window.Config.ConfigFolder)) or "Aero"
 	self.Folder = folder
-	local function ensureDir(dir)
-		pcall(function()
-			if makefolder and not isfolder(dir) then makefolder(dir) end
-			if makefolder and not isfolder(dir .. "/configs") then makefolder(dir .. "/configs") end
-		end)
-	end
-	ensureDir(folder)
-
-	local name = SafeFile(readfile, folder .. "/autoload.txt")
-	local loadFolder = folder
-	-- legacy fallback: older UI versions saved to default "Aero" while scripts passed a different folder
-	if (not name or name == "") and folder ~= "Aero" then
-		local legacy = SafeFile(readfile, "Aero/autoload.txt")
-		if legacy and legacy ~= "" then
-			name = legacy
-			loadFolder = "Aero"
+	task.spawn(function()
+		local function ensureDir(dir)
+			pcall(function()
+				if makefolder and not isfolder(dir) then makefolder(dir) end
+				if makefolder and not isfolder(dir .. "/configs") then makefolder(dir .. "/configs") end
+			end)
 		end
-	end
-	if not name or name == "" then
-		return false
-	end
+		ensureDir(folder)
 
-	-- wait for options to exist (scripts register them after window creation)
-	local deadline = os.clock() + 8
-	while os.clock() < deadline do
-		local count = 0
-		for flag, opt in pairs(self.Options) do
-			if type(flag) == "string" and not flag:find("^_Zero") and opt and opt.SetValue then
-				count = count + 1
-				if count >= 5 then break end
+		local name = SafeFile(readfile, folder .. "/autoload.txt")
+		local loadFolder = folder
+		-- legacy fallback: older UI versions saved to default "Aero" while scripts passed a different folder
+		if (not name or name == "") and folder ~= "Aero" then
+			local legacy = SafeFile(readfile, "Aero/autoload.txt")
+			if legacy and legacy ~= "" then
+				name = legacy
+				loadFolder = "Aero"
 			end
 		end
-		if count >= 5 then break end
-		task.wait(0.25)
-	end
-
-	local path = loadFolder .. "/configs/" .. tostring(name) .. ".json"
-	local ok = self:LoadConfig(path)
-	-- fallback: try the other folder if mismatch
-	if not ok and loadFolder ~= folder then
-		ok = self:LoadConfig(folder .. "/configs/" .. tostring(name) .. ".json")
-		if ok then loadFolder = folder end
-	end
-	if ok then
-		self.AutoloadName = name
-		self.LoadedConfig = name
-		self.Folder = folder -- keep canonical folder
-		-- if loaded from legacy folder, migrate autoload marker to canonical folder
-		if loadFolder ~= folder then
-			pcall(writefile, folder .. "/autoload.txt", tostring(name))
+		if not name or name == "" then
+			return
 		end
-		self:Notify({ Title = "Configs", Description = "Autoloaded " .. tostring(name), Time = 3 })
-	end
-	return ok
+
+		-- wait for options to exist (scripts register them after window creation)
+		local deadline = os.clock() + 8
+		while os.clock() < deadline do
+			local count = 0
+			for flag, opt in pairs(self.Options) do
+				if type(flag) == "string" and not flag:find("^_Zero") and opt and opt.SetValue then
+					count = count + 1
+					if count >= 5 then break end
+				end
+			end
+			if count >= 5 then break end
+			task.wait(0.25)
+		end
+
+		local path = loadFolder .. "/configs/" .. tostring(name) .. ".json"
+		local ok = self:LoadConfig(path)
+		-- fallback: try the other folder if mismatch
+		if not ok and loadFolder ~= folder then
+			ok = self:LoadConfig(folder .. "/configs/" .. tostring(name) .. ".json")
+			if ok then loadFolder = folder end
+		end
+		if ok then
+			self.AutoloadName = name
+			self.LoadedConfig = name
+			self.Folder = folder -- keep canonical folder
+			-- if loaded from legacy folder, migrate autoload marker to canonical folder
+			if loadFolder ~= folder then
+				pcall(writefile, folder .. "/autoload.txt", tostring(name))
+			end
+			self:Notify({ Title = "Configs", Description = "Autoloaded " .. tostring(name), Time = 3 })
+		end
+	end)
+	return true
 end
 
 function Groupbox:AddTable(TitleText, Options)
