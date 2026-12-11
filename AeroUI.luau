@@ -4847,6 +4847,13 @@ function Library:CreateSettingsTab(W)
 	statusLbl = cfg:AddLabel(
 		"loaded: " .. (Library.LoadedConfig or "none") .. "   |   autoload: " .. (Library.AutoloadName or "none")
 	)
+	Library._ConfigStatusLabel = statusLbl
+	function Library:_RefreshConfigStatus()
+		local lbl = self._ConfigStatusLabel
+		if lbl and lbl.SetText then
+			lbl:SetText("loaded: " .. (self.LoadedConfig or "none") .. "   |   autoload: " .. (self.AutoloadName or "none"))
+		end
+	end
 	cfg:AddDropdown(
 		"_ZeroAutoloadMode",
 		{ Text = "Autoload mode", Values = { "All accounts", "Per account" }, Default = "All accounts" }
@@ -5315,7 +5322,13 @@ function Library:TryAutoload(folder)
 			if loadFolder ~= folder then
 				pcall(writefile, folder .. "/autoload.txt", tostring(name))
 			end
+			if self._RefreshConfigStatus then pcall(function() self:_RefreshConfigStatus() end) end
 			self:Notify({ Title = "Configs", Description = "Autoloaded " .. tostring(name), Time = 3 })
+		else
+			-- still show which config was attempted (helps debug), but keep as autoload target
+			self.AutoloadName = name
+			if self._RefreshConfigStatus then pcall(function() self:_RefreshConfigStatus() end) end
+			self:Notify({ Title = "Configs", Description = "Autoload found '" .. tostring(name) .. "' but failed to load", Time = 4 })
 		end
 	end)
 	return true
