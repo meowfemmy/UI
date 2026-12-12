@@ -5204,7 +5204,10 @@ function Library:CreateSettingsTab(W)
 	})
 	th:AddLabel("Create saves the colours on screen under the name; pick it in Preset to use it.")
 
-	Library:SetWatermark(true, W.Config.Title, W.Config.GameName)
+	-- Respect saved config when present (e.g. watermark disabled by player)
+	local wm = Library.Flags._ZeroWatermark
+	if wm == nil then wm = true end
+	Library:SetWatermark(wm, W.Config.Title, W.Config.GameName)
 	return tab
 end
 
@@ -5222,9 +5225,12 @@ local function DeserializeValue(v)
 		return Color3.new(v[1], v[2], v[3])
 	end
 	if type(v) == "table" and v.__t == "Enum" then
-		local path = v[2]:split(".")
+		local raw = v.name or v[2] or v[1]
+		if type(raw) ~= "string" then return nil end
+		local path = string.split(raw, ".")
 		local e = Enum
 		for i = 2, #path do
+			if not e then return nil end
 			e = e[path[i]]
 		end
 		return e
@@ -5234,10 +5240,17 @@ end
 
 function Library:SaveConfig(path)
 	local data = {}
-	for flag, opt in self.Options do
-		if not flag:find("^_Zero") then
+	for flag, opt in pairs(self.Options) do
+		-- Save user settings (including UI/menu toggles like watermark) so configs remember them.
+		-- Skip only transient/internal menu-row helper if ever added.
+		local skip = false
+		if flag == "_ZeroToggleMenuRow" then
+			-- keybind is useful to persist; don't skip
+			skip = false
+		end
+		if not skip then
 			if opt.Type == "Keybind" then
-				data[flag] = opt.Value and { __t = "Enum", tostring(opt.Value) } or false
+				data[flag] = opt.Value and { __t = "Enum", name = tostring(opt.Value) } or false
 			else
 				data[flag] = SerializeValue(opt.Value)
 			end

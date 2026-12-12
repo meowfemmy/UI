@@ -3614,6 +3614,9 @@ function Groupbox:AddToggle(Flag, Options)
 	if Toggle.Value then
 		Toggle:SetValue(true)
 	end
+	if Library._ApplyPendingConfig then
+		Library:_ApplyPendingConfig(Flag, Toggle)
+	end
 	self:Register(holder, Options.Text or Flag)
 	table.insert(Library.SearchIndex, { Flag = Flag, Text = Options.Text or Flag, Tab = self.Tab.Name })
 	Toggle.Box = top
@@ -3753,6 +3756,7 @@ function Groupbox:AddSlider(Flag, Options)
 
 	Library.Options[Flag] = Slider
 	Slider:SetValue(Slider.Value, true)
+	if Library._ApplyPendingConfig then Library:_ApplyPendingConfig(Flag, Slider) end
 	self:Register(holder, Options.Text or Flag)
 	table.insert(Library.SearchIndex, { Flag = Flag, Text = Options.Text or Flag, Tab = self.Tab.Name })
 	return Slider
@@ -4107,6 +4111,7 @@ function Groupbox:AddDropdown(Flag, Options)
 	if Dropdown.Value ~= nil then
 		Library.Flags[Flag] = Dropdown.Value
 	end
+	if Library._ApplyPendingConfig then Library:_ApplyPendingConfig(Flag, Dropdown) end
 	self:Register(holder, Options.Text or Flag)
 	table.insert(Library.SearchIndex, { Flag = Flag, Text = Options.Text or Flag, Tab = self.Tab.Name })
 	return Dropdown
@@ -4201,6 +4206,7 @@ function Groupbox:AddInput(Flag, Options)
 
 	Library.Options[Flag] = Input
 	Library.Flags[Flag] = Input.Value
+	if Library._ApplyPendingConfig then Library:_ApplyPendingConfig(Flag, Input) end
 	self:Register(holder, Options.Text or Flag)
 	table.insert(Library.SearchIndex, { Flag = Flag, Text = Options.Text or Flag, Tab = self.Tab.Name })
 	return Input
@@ -4361,6 +4367,9 @@ function Groupbox:AddColorPicker(Flag, Options)
 
 	Library.Options[Flag] = Picker
 	Library.Flags[Flag] = Picker.Value
+	if Library._ApplyPendingConfig then
+		Library:_ApplyPendingConfig(Flag, Picker)
+	end
 	self:Register(holder, Options.Text or Flag)
 	return Picker
 end
@@ -5204,7 +5213,10 @@ function Library:CreateSettingsTab(W)
 	})
 	th:AddLabel("Create saves the colours on screen under the name; pick it in Preset to use it.")
 
-	Library:SetWatermark(true, W.Config.Title, W.Config.GameName)
+	-- Respect saved config when present (e.g. watermark disabled by player)
+	local wm = Library.Flags._ZeroWatermark
+	if wm == nil then wm = true end
+	Library:SetWatermark(wm, W.Config.Title, W.Config.GameName)
 	return tab
 end
 
@@ -5222,9 +5234,12 @@ local function DeserializeValue(v)
 		return Color3.new(v[1], v[2], v[3])
 	end
 	if type(v) == "table" and v.__t == "Enum" then
-		local path = v[2]:split(".")
+		local raw = v.name or v[2] or v[1]
+		if type(raw) ~= "string" then return nil end
+		local path = string.split(raw, ".")
 		local e = Enum
 		for i = 2, #path do
+			if not e then return nil end
 			e = e[path[i]]
 		end
 		return e
@@ -5234,16 +5249,37 @@ end
 
 function Library:SaveConfig(path)
 	local data = {}
-	for flag, opt in self.Options do
-		if not flag:find("^_Zero") then
+	for flag, opt in pairs(self.Options) do
+		-- Save user settings (including UI/menu toggles like watermark) so configs remember them.
+		-- Skip only transient/internal menu-row helper if ever added.
+		local skip = false
+		if flag == "_ZeroToggleMenuRow" then
+			-- keybind is useful to persist; don't skip
+			skip = false
+		end
+		if not skip then
 			if opt.Type == "Keybind" then
-				data[flag] = opt.Value and { __t = "Enum", tostring(opt.Value) } or false
+				data[flag] = opt.Value and { __t = "Enum", name = tostring(opt.Value) } or false
 			else
 				data[flag] = SerializeValue(opt.Value)
 			end
 		end
 	end
 	pcall(writefile, path, HttpService:JSONEncode(data))
+end
+
+function Library:_ApplyPendingConfig(flag, opt)
+	local pending = self.PendingConfig
+	if not pending or pending[flag] == nil or not opt or not opt.SetValue then
+		return false
+	end
+	local v = pending[flag]
+	local ok = pcall(opt.SetValue, opt, DeserializeValue(v))
+	if ok then
+		pending[flag] = nil
+		return true
+	end
+	return false
 end
 
 function Library:LoadConfig(path)
@@ -5255,12 +5291,20 @@ function Library:LoadConfig(path)
 	if not ok or type(data) ~= "table" then
 		return false
 	end
+	self.PendingConfig = self.PendingConfig or {}
+	-- merge so later option registrations (created after load) can still receive saved values
+	for k, v in pairs(data) do
+		self.PendingConfig[k] = v
+	end
 	local applied = 0
 	for flag, v in pairs(data) do
 		local opt = self.Options[flag]
 		if opt and opt.SetValue then
 			local s = pcall(opt.SetValue, opt, DeserializeValue(v))
-			if s then applied = applied + 1 end
+			if s then
+				applied = applied + 1
+				self.PendingConfig[flag] = nil
+			end
 		end
 	end
 	self.LoadedConfig = tostring(path):match("([^/\\]+)%.json$") or self.LoadedConfig
