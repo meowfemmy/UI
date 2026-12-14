@@ -1285,9 +1285,10 @@ local function Icon(name)
 		name = ""
 	end
 	local id = BF_ICONS[name] or BF_ICONS[ICON_ALIAS[name] or ""] or ICONS[name]
-	-- Custom Aero branding icon(s)
+	-- Custom Aero branding icon(s). This is an Image asset for ImageLabel.Image;
+	-- the Decal asset cannot be used directly here.
 	if not id and (name == "aero-logo" or name == "aero") then
-		id = 96516130345321
+		id = 90846874700488
 	end
 	return id and ("rbxassetid://" .. id) or ""
 end
