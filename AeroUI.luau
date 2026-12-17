@@ -5378,7 +5378,11 @@ function Library:_ApplyPendingConfig(flag, opt)
 		return false
 	end
 	local v = pending[flag]
+	-- Applying a delayed saved value must not trigger an autosave snapshot
+	-- while the rest of the options are still being registered.
+	self.LoadingConfig = true
 	local ok = pcall(opt.SetValue, opt, DeserializeValue(v))
+	self.LoadingConfig = false
 	if ok then
 		pending[flag] = nil
 		return true
