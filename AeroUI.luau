@@ -55,6 +55,7 @@ local Library = {
 	AutoloadName = nil,
 }
 Library._SourceURL = nil
+Library._ConfigKeybinds = true
 GENV._ZeroLibrary = Library
 
 -- Any option write marks the loaded config dirty. Autosave is debounced in

@@ -49,9 +49,25 @@ local Library = {
 	Gradient = { Accent = false, Angle = 45, Shimmer = false, Window = false },
 	Started = os.clock(),
 	DragCards = true,
+	LoadingConfig = false,
+	AutosavePending = false,
+	LoadedConfig = nil,
+	AutoloadName = nil,
 }
 Library._SourceURL = nil
+Library._ConfigKeybinds = true
 GENV._ZeroLibrary = Library
+
+-- Any option write marks the loaded config dirty. Autosave is debounced in
+-- Library:AutosaveConfig() and skipped while a config is being applied.
+setmetatable(Library.Flags, {
+	__newindex = function(t, key, value)
+		rawset(t, key, value)
+		if not Library.LoadingConfig and not Library.Unloaded and Library.AutosaveConfig then
+			Library:AutosaveConfig()
+		end
+	end,
+})
 
 local function Connect(signal, fn)
 	local c = signal:Connect(fn)
@@ -4575,6 +4591,25 @@ function Library:BindKeybind(parentToggle, Options)
 	})
 	local Key = { Value = Options.Default, Mode = Options.Mode or "Toggle", Type = "Keybind", Callbacks = {} }
 
+	-- Register the key picker as an option so SaveConfig/LoadConfig persist the bind.
+	local keyFlag = Options.Flag or Options.Name
+	if not keyFlag then
+		for flag, opt in pairs(Library.Options) do
+			if opt == parentToggle then
+				keyFlag = tostring(flag) .. "_Keybind"
+				break
+			end
+		end
+	end
+	if keyFlag then
+		Key.Flag = keyFlag
+		Library.Options[keyFlag] = Key
+		Library.Flags[keyFlag] = Key.Value
+		if Library._ApplyPendingConfig then
+			Library:_ApplyPendingConfig(keyFlag, Key)
+		end
+	end
+
 	local pill = Create("TextButton", {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.fromScale(1, 0.5),
@@ -4609,6 +4644,7 @@ function Library:BindKeybind(parentToggle, Options)
 				v = nil
 			end
 			Key.Value = v
+			if Key.Flag then Library.Flags[Key.Flag] = v end
 			pill.Text = KeyName(v)
 			pill.Visible = v ~= nil
 			listening = false
@@ -4642,8 +4678,12 @@ function Library:BindKeybind(parentToggle, Options)
 	end)
 	function Key:SetValue(v)
 		self.Value = v
+		if self.Flag then Library.Flags[self.Flag] = v end
 		pill.Text = KeyName(v)
 		pill.Visible = v ~= nil
+		if Options.Mode == "None" and v then
+			Library.ToggleKey = v
+		end
 	end
 	parentToggle.KeyPicker = Key
 	return Key
@@ -4859,7 +4899,7 @@ function Library:CreateSettingsTab(W)
 		"_ZeroAutoloadMode",
 		{ Text = "Autoload mode", Values = { "All accounts", "Per account" }, Default = "All accounts" }
 	)
-	cfg:AddToggle("_ZeroAutosave", { Text = "Autosave loaded config", Default = false })
+	cfg:AddToggle("_ZeroAutosave", { Text = "Autosave loaded config", Default = true })
 	cfg:AddButton({
 		Text = "Refresh list",
 		Func = function()
@@ -5228,13 +5268,17 @@ local function DeserializeValue(v)
 	if type(v) == "table" and v.__t == "Enum" then
 		local raw = v.name or v[2] or v[1]
 		if type(raw) ~= "string" then return nil end
+		-- Keybinds are often saved as short names (MouseButton3, RightShift).
+		local direct = Enum.UserInputType[raw] or Enum.KeyCode[raw]
+		if direct then return direct end
 		local path = string.split(raw, ".")
 		local e = Enum
 		for i = 2, #path do
 			if not e then return nil end
 			e = e[path[i]]
 		end
-		return e
+		if typeof(e) == "EnumItem" then return e end
+		return nil
 	end
 	return v
 end
@@ -5260,6 +5304,43 @@ function Library:SaveConfig(path)
 	pcall(writefile, path, HttpService:JSONEncode(data))
 end
 
+function Library:AutosaveConfig()
+	if self.Unloaded or self.LoadingConfig or not self.Flags._ZeroAutosave then
+		return
+	end
+	if self.AutosavePending then
+		return
+	end
+	self.AutosavePending = true
+	task.defer(function()
+		self.AutosavePending = false
+		if self.Unloaded or self.LoadingConfig or not self.Flags._ZeroAutosave then
+			return
+		end
+		local folder = self.Folder
+		if not folder or folder == "" then
+			folder = self.Window and self.Window.Config
+				and (self.Window.Config.Folder or self.Window.Config.ConfigFolder) or "Aero"
+		end
+		pcall(function()
+			if makefolder and not isfolder(folder) then makefolder(folder) end
+			if makefolder and not isfolder(folder .. "/configs") then makefolder(folder .. "/configs") end
+		end)
+		local name = self.LoadedConfig or self.AutoloadName
+		if not name or name == "" then
+			name = "AutoSave"
+			self.LoadedConfig = name
+			self.AutoloadName = name
+			local marker = folder .. "/autoload.txt"
+			if isfile and not isfile(marker) then
+				pcall(writefile, marker, name)
+			end
+		end
+		self:SaveConfig(folder .. "/configs/" .. tostring(name) .. ".json")
+		if self._RefreshConfigStatus then self:_RefreshConfigStatus() end
+	end)
+end
+
 function Library:LoadConfig(path)
 	local raw = SafeFile(readfile, path)
 	if not raw then
@@ -5269,6 +5350,7 @@ function Library:LoadConfig(path)
 	if not ok or type(data) ~= "table" then
 		return false
 	end
+	self.LoadingConfig = true
 	local applied = 0
 	for flag, v in pairs(data) do
 		local opt = self.Options[flag]
@@ -5277,7 +5359,9 @@ function Library:LoadConfig(path)
 			if s then applied = applied + 1 end
 		end
 	end
+	self.LoadingConfig = false
 	self.LoadedConfig = tostring(path):match("([^/\\]+)%.json$") or self.LoadedConfig
+	if self._RefreshConfigStatus then self:_RefreshConfigStatus() end
 	return applied > 0 or next(data) == nil
 end
 
