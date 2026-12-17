@@ -1723,6 +1723,20 @@ function Library:CreateWindow(Config)
 	self.Unloaded = false
 	self.Started = os.clock()
 	self.UnloadCallbacks = {}
+	-- Reset config lifecycle state for the new window. Suppress autosave until
+	-- autoload has applied saved values, otherwise building the UI (which writes
+	-- default flags) would overwrite the user's config before it is loaded.
+	self.LoadingConfig = false
+	self.AutosavePending = false
+	self.PendingConfig = nil
+	self.LoadedConfig = nil
+	self.AutoloadName = nil
+	self.SuppressAutosave = true
+	task.delay(20, function()
+		if not self.Unloaded and self.SuppressAutosave then
+			self.SuppressAutosave = false
+		end
+	end)
 	table.clear(self.Options)
 	table.clear(self.Flags)
 	table.clear(self.Registry)
@@ -4102,7 +4116,8 @@ function Groupbox:AddDropdown(Flag, Options)
 		end
 	end
 	function Dropdown:SetValue(v, skip)
-		self.Value = v
+		-- A malformed saved value must not break label()/rebuild() for multi dropdowns.
+		self.Value = multi and ((type(v) == "table") and v or {}) or v
 		valueLbl.Text = label()
 		rebuild()
 		if not skip then
@@ -4188,7 +4203,8 @@ function Groupbox:AddInput(Flag, Options)
 
 	local Input = { Value = Options.Default or "", Type = "Input", Callbacks = {} }
 	function Input:SetValue(v)
-		box.Text = tostring(v)
+		-- Never persist the literal string "nil" for a missing saved value.
+		box.Text = (v == nil and "") or tostring(v)
 		self.Value = box.Text
 		Library.Flags[Flag] = self.Value
 	end
@@ -4250,9 +4266,11 @@ function Groupbox:AddButton(Options)
 	Corner(btn, 6)
 	if Options.Color == "Risky" or Options.Risky then
 		btn.TextColor3 = Library.Theme.Risky
+		if Library.Registry[btn] then Library.Registry[btn].TextColor3 = "Risky" end
 	end
 	if Options.Color == "Danger" or Options.Danger then
 		btn.TextColor3 = Library.Theme.Danger
+		if Library.Registry[btn] then Library.Registry[btn].TextColor3 = "Danger" end
 	end
 	if Options.Description then
 		AddDesc(holder, Options.Description, 28)
@@ -4408,9 +4426,11 @@ function Groupbox:AddButtonRow(a, b)
 		Corner(btn, 6)
 		if opt.Color == "Danger" then
 			btn.TextColor3 = Library.Theme.Danger
+			if Library.Registry[btn] then Library.Registry[btn].TextColor3 = "Danger" end
 		end
 		if opt.Color == "Risky" then
 			btn.TextColor3 = Library.Theme.Risky
+			if Library.Registry[btn] then Library.Registry[btn].TextColor3 = "Risky" end
 		end
 		Connect(btn.MouseEnter, function()
 			Ease(btn, { BackgroundColor3 = Library.Theme.Hover }, "Hover")
@@ -4653,10 +4673,8 @@ function Library:BindKeybind(parentToggle, Options)
 			if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then
 				v = nil
 			end
-			Key.Value = v
-			if Key.Flag then Library.Flags[Key.Flag] = v end
-			pill.Text = KeyName(v)
-			pill.Visible = v ~= nil
+			-- Delegate to the setter so Mode == "None" also updates Library.ToggleKey.
+			Key:SetValue(v)
 			listening = false
 			task.defer(function()
 				Library.Binding = false
@@ -4854,10 +4872,13 @@ function Library:CreateSettingsTab(W)
 		Func = function()
 			local n = Library.Flags._ZeroConfigList
 			if n then
-				Library:LoadConfig(cfgPath(n))
-				Library.LoadedConfig = n
-				statusLbl:SetText("loaded: " .. n .. "   |   autoload: " .. (Library.AutoloadName or "none"))
-				Library:Notify({ Title = "Configs", Description = "Loaded " .. n })
+				local ok = Library:LoadConfig(cfgPath(n))
+				if ok then Library.LoadedConfig = n end
+				Library:_RefreshConfigStatus()
+				Library:Notify({
+					Title = "Configs",
+					Description = ok and ("Loaded " .. n) or ("Failed to load " .. n),
+				})
 			end
 		end,
 	}, {
@@ -5315,7 +5336,7 @@ function Library:SaveConfig(path)
 end
 
 function Library:AutosaveConfig()
-	if self.Unloaded or self.LoadingConfig or not self.Flags._ZeroAutosave then
+	if self.Unloaded or self.LoadingConfig or self.SuppressAutosave or not self.Flags._ZeroAutosave then
 		return
 	end
 	if self.AutosavePending then
@@ -5324,7 +5345,7 @@ function Library:AutosaveConfig()
 	self.AutosavePending = true
 	task.defer(function()
 		self.AutosavePending = false
-		if self.Unloaded or self.LoadingConfig or not self.Flags._ZeroAutosave then
+		if self.Unloaded or self.LoadingConfig or self.SuppressAutosave or not self.Flags._ZeroAutosave then
 			return
 		end
 		local folder = self.Folder
@@ -5392,15 +5413,26 @@ function Library:LoadConfig(path)
 		end
 	end
 	self.LoadingConfig = false
-	self.LoadedConfig = tostring(path):match("([^/\\]+)%.json$") or self.LoadedConfig
-	if self._RefreshConfigStatus then self:_RefreshConfigStatus() end
-	return applied > 0 or next(data) == nil
+	local success = applied > 0 or next(data) == nil
+	if success then
+		self.LoadedConfig = tostring(path):match("([^/\\]+)%.json$") or self.LoadedConfig
+		if self._RefreshConfigStatus then self:_RefreshConfigStatus() end
+	end
+	return success
 end
 
 function Library:TryAutoload(folder)
 	folder = folder or self.Folder or (self.Window and self.Window.Config and (self.Window.Config.Folder or self.Window.Config.ConfigFolder)) or "Aero"
 	self.Folder = folder
 	task.spawn(function()
+		local win = self.Window
+		local function stillValid()
+			return not self.Unloaded and self.Window == win
+		end
+		local function done()
+			-- Unblock autosave once the saved config (if any) has been applied.
+			self.SuppressAutosave = false
+		end
 		local function ensureDir(dir)
 			pcall(function()
 				if makefolder and not isfolder(dir) then makefolder(dir) end
@@ -5408,6 +5440,7 @@ function Library:TryAutoload(folder)
 			end)
 		end
 		ensureDir(folder)
+		if not stillValid() then done() return end
 
 		local name = SafeFile(readfile, folder .. "/autoload.txt")
 		local loadFolder = folder
@@ -5420,12 +5453,14 @@ function Library:TryAutoload(folder)
 			end
 		end
 		if not name or name == "" then
+			done()
 			return
 		end
 
 		-- wait for options to exist (scripts register them after window creation)
 		local deadline = os.clock() + 8
 		while os.clock() < deadline do
+			if not stillValid() then done() return end
 			local count = 0
 			for flag, opt in pairs(self.Options) do
 				if type(flag) == "string" and not flag:find("^_Zero") and opt and opt.SetValue then
@@ -5436,6 +5471,7 @@ function Library:TryAutoload(folder)
 			if count >= 5 then break end
 			task.wait(0.25)
 		end
+		if not stillValid() then done() return end
 
 		local path = loadFolder .. "/configs/" .. tostring(name) .. ".json"
 		local ok = self:LoadConfig(path)
@@ -5448,9 +5484,15 @@ function Library:TryAutoload(folder)
 			self.AutoloadName = name
 			self.LoadedConfig = name
 			self.Folder = folder -- keep canonical folder
-			-- if loaded from legacy folder, migrate autoload marker to canonical folder
+			-- if loaded from legacy folder, migrate the marker AND the JSON,
+			-- otherwise the next launch reads the marker but finds no config.
 			if loadFolder ~= folder then
 				pcall(writefile, folder .. "/autoload.txt", tostring(name))
+				local target = folder .. "/configs/" .. tostring(name) .. ".json"
+				if not isfile or not isfile(target) then
+					local raw = SafeFile(readfile, loadFolder .. "/configs/" .. tostring(name) .. ".json")
+					if raw then pcall(writefile, target, raw) end
+				end
 			end
 			if self._RefreshConfigStatus then pcall(function() self:_RefreshConfigStatus() end) end
 			self:Notify({ Title = "Configs", Description = "Autoloaded " .. tostring(name), Time = 3 })
@@ -5460,6 +5502,7 @@ function Library:TryAutoload(folder)
 			if self._RefreshConfigStatus then pcall(function() self:_RefreshConfigStatus() end) end
 			self:Notify({ Title = "Configs", Description = "Autoload found '" .. tostring(name) .. "' but failed to load", Time = 4 })
 		end
+		done()
 	end)
 	return true
 end
